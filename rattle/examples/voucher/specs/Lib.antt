@@ -1,0 +1,42 @@
+-- 傳票借貸平衡的規格。契約裡的 `specs.X` 都定義在這裡，這份檔案就是「業務規則」本身。
+
+from Rattle.voucher.types use Line
+from RattleGenerated.Prelude use
+    Bool, List, None, Some, [], cond, eqb, false, length, not, take, true, ℕ, ◌&&◌, ◌+◌, ◌<◌,
+    ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌
+from native.List use get_elem?
+
+-- 一筆分錄格式正確：借、貸恰好一邊有金額。
+abbrev pub line_ok : Line → Bool
+line_ok l = cond (eqb l.debit 0) (not (eqb l.credit 0)) (eqb l.credit 0)
+
+-- 每一筆分錄都格式正確。
+abbrev pub all_ok : List Line → Bool
+all_ok [] = true
+all_ok (l ∷ rest) = line_ok l && all_ok rest
+
+-- 借方總額與貸方總額，以數學上的自然數計算，不會溢位。
+abbrev pub total_debit : List Line → ℕ
+total_debit [] = 0
+total_debit (l ∷ rest) = l.debit + total_debit rest
+
+abbrev pub total_credit : List Line → ℕ
+total_credit [] = 0
+total_credit (l ∷ rest) = l.credit + total_credit rest
+
+-- 借貸平衡。
+abbrev pub Balanced : List Line → Type 0
+Balanced lines = total_debit lines ≡ total_credit lines
+
+-- 合法的傳票：至少兩筆分錄、每筆格式正確、借貸平衡。
+abbrev pub Valid : List Line → Type 0
+Valid lines = (2 ≤ length lines) × (all_ok lines ≡ true) × Balanced lines
+
+-- 兩邊總額都放得進 u64。
+abbrev pub Fits : List Line → Type 0
+Fits lines = (total_debit lines < 2 ^ 64) × (total_credit lines < 2 ^ 64)
+
+-- 第 i 筆是第一筆格式錯誤的分錄：它之前的都正確，它本身不正確。
+abbrev pub FirstBadLine : List Line → ℕ → Type 0
+FirstBadLine lines i =
+    (all_ok (take i lines) ≡ true) × ((l : Line) × (get_elem? lines i ≡ Some l) × (line_ok l ≡ false))
