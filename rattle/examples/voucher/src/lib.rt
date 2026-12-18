@@ -1,0 +1,79 @@
+//! 傳票借貸平衡檢核（契約草稿）。
+//!
+//! 只要讀 `validate` 的契約就知道它保證什麼：
+//! 它回傳 `Ok` 的傳票，一定分錄數足夠、每筆分錄格式正確、借貸總額相等。
+//! 金額一律以「分」為單位的整數表示，不用浮點數，所以沒有捨入誤差。
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// 傳票的一筆分錄。一筆分錄只能記借方或貸方其中一邊，而且金額不能為零。
+#[derive(Drop)]
+pub struct Line {
+    pub account: u32,
+    pub debit: u64,
+    pub credit: u64,
+}
+
+/// 檢核不通過的原因，ERP 可以直接拿來顯示給使用者。
+#[derive(Drop)]
+pub enum VoucherError {
+    /// 分錄少於兩筆，不可能借貸相抵。
+    TooFewLines,
+    /// 第幾筆分錄（從 0 算起）借貸兩邊都有金額，或兩邊都是零。
+    BadLine(usize),
+    /// 借方或貸方總額超出 u64 能表示的範圍。
+    Overflow,
+    /// 借方總額與貸方總額不相等，依序附上兩個總額。
+    Unbalanced(u64, u64),
+}
+
+/// 一筆分錄格式是否正確：借、貸恰好一邊有金額。
+pub fn line_ok(line: &Line) -> bool
+    ensures { result ≡ specs.line_ok line.now }
+{
+    if line.debit == 0 { line.credit != 0 } else { line.credit == 0 }
+}
+
+/// 傳票過帳前的檢核。
+///
+/// - `sound`：回傳 `Ok` 就代表傳票合法。這是最重要的一條，保證不平衡的傳票絕不會放行。
+/// - `complete`：合法、而且總額放得進 u64 的傳票一定放行，不會誤擋。
+/// - 其餘各條說明每一種錯誤代表什麼，讓錯誤訊息本身也有保證。
+pub fn validate(lines: &[Line]) -> Result<(), VoucherError>
+    ensures sound { result ≡ Ok tt → specs.Valid lines.now }
+    ensures complete { specs.Valid lines.now → specs.Fits lines.now → result ≡ Ok tt }
+    ensures too_few { result ≡ Err types.TooFewLines → length lines.now < 2 }
+    ensures bad_line { (i : ℕ) → result ≡ Err (types.BadLine i) → specs.FirstBadLine lines.now i }
+    ensures overflow { result ≡ Err types.Overflow → ¬ specs.Fits lines.now }
+    ensures unbalanced {
+        (d c : ℕ) → result ≡ Err (types.Unbalanced d c)
+            → (d ≡ specs.total_debit lines.now) × (c ≡ specs.total_credit lines.now) × (d ≢ c)
+    }
+{
+    if lines.len() < 2 {
+        return Err(VoucherError::TooFewLines);
+    }
+    let mut debit: u64 = 0;
+    let mut credit: u64 = 0;
+    let mut i = 0;
+    while i < lines.len() {
+        let line = &lines[i];
+        if !line_ok(line) {
+            return Err(VoucherError::BadLine(i));
+        }
+        let Some(next_debit) = debit.checked_add(line.debit) else {
+            return Err(VoucherError::Overflow);
+        };
+        let Some(next_credit) = credit.checked_add(line.credit) else {
+            return Err(VoucherError::Overflow);
+        };
+        debit = next_debit;
+        credit = next_credit;
+        i += 1;
+    }
+    if debit != credit {
+        return Err(VoucherError::Unbalanced(debit, credit));
+    }
+    Ok(())
+}

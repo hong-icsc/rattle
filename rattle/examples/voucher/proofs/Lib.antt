@@ -1,0 +1,16 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Totals
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_take, has_some, take_next
+from Rattle.voucher.crate.proofs.Totals use
+    all_ok-append, total_credit-append, total_credit-prefix, total_debit-append, total_debit-prefix
+from native.List use elements, lengths, take-length
+from std.List use append-nil, append_assoc
+
+-- 預設戰術：先讓它處理所有目標，剩下的再逐一手寫。
+pub ruleset default_tactic =
+  (auto, append-nil, append_assoc, elements, lengths, take-length, take_next, at_take,
+   total_debit-append, total_credit-append, all_ok-append)

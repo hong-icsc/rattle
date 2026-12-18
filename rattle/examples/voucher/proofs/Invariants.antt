@@ -1,0 +1,19 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.voucher.crate.given use validate-given
+from Rattle.voucher.specs use all_ok, total_credit, total_debit
+from RattleGenerated.Prelude use length, take, true, ◌-◌, ◌≡◌, ◌≤◌
+
+-- 迴圈每一圈都成立的事實：已檢查的前 i 筆都格式正確，
+-- 而 debit、credit 正好是前 i 筆的借方、貸方小計。
+abbrev pub validate {𝓁} : validate-given {𝓁, _}
+validate = record {
+  loop-i = λ now.
+    (2 ≤ length now.lines.now)
+      × (now.i ≤ length now.lines.now)
+      × (all_ok (take now.i now.lines.now) ≡ true)
+      × (now.debit ≡ total_debit (take now.i now.lines.now))
+      × (now.credit ≡ total_credit (take now.i now.lines.now));
+  loop-i-measure = λ now. length now.lines - now.i;
+}

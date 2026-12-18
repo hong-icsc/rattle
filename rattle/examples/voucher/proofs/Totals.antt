@@ -1,0 +1,25 @@
+-- 關於小計的引理：小計加上下一筆，就是多一筆的小計。迴圈的每一步都靠它們。
+
+from Rattle.voucher.specs use all_ok, line_ok, total_credit, total_debit
+from Rattle.voucher.types use Line
+from RattleGenerated.Prelude use List, [], true, ℕ, ◌&&◌, ◌+◌, ◌++◌, ◌∷◌, ◌≡◌, ◌≤◌
+from std.Path use refl
+
+pub total_debit-append : (xs ys : List Line) → total_debit (xs ++ ys) ≡ total_debit xs + total_debit ys
+total_debit-append [] _ = omega
+total_debit-append (x ∷ xs) ys = omega (total_debit-append xs ys)
+
+pub total_credit-append : (xs ys : List Line) → total_credit (xs ++ ys) ≡ total_credit xs + total_credit ys
+total_credit-append [] _ = omega
+total_credit-append (x ∷ xs) ys = omega (total_credit-append xs ys)
+
+pub all_ok-append : (xs ys : List Line) → all_ok (xs ++ ys) ≡ (all_ok xs && all_ok ys)
+all_ok-append [] _ = grind_qf
+all_ok-append (x ∷ xs) ys = grind_qf (all_ok-append xs ys)
+
+-- 前綴的小計不會超過全部的總額，用來證明「中途溢位就代表總額放不進 u64」。
+pub total_debit-prefix : (xs ys : List Line) → total_debit xs ≤ total_debit (xs ++ ys)
+total_debit-prefix xs ys = omega (total_debit-append xs ys)
+
+pub total_credit-prefix : (xs ys : List Line) → total_credit xs ≤ total_credit (xs ++ ys)
+total_credit-prefix xs ys = omega (total_credit-append xs ys)

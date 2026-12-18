@@ -1,0 +1,74 @@
+-- 獨立檢查用：用本地 record 代替編譯器產生的 types.Line，其餘與 specs/Lib.antt、proofs/Totals.antt 相同。
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from native.Bool use eqb
+from native.List use get_elem?, length, take
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use some as Some
+from std.Path use refl, ◌≡◌
+
+pub record Line : Type 0 where
+  pub account : ℕ
+  pub debit : ℕ
+  pub credit : ℕ
+
+abbrev pub line_ok : Line → Bool
+line_ok l = cond (eqb l.debit 0) (not (eqb l.credit 0)) (eqb l.credit 0)
+
+abbrev pub all_ok : List Line → Bool
+all_ok [] = true
+all_ok (l ∷ rest) = line_ok l && all_ok rest
+
+abbrev pub total_debit : List Line → ℕ
+total_debit [] = 0
+total_debit (l ∷ rest) = l.debit + total_debit rest
+
+abbrev pub total_credit : List Line → ℕ
+total_credit [] = 0
+total_credit (l ∷ rest) = l.credit + total_credit rest
+
+abbrev pub Balanced : List Line → Type 0
+Balanced lines = total_debit lines ≡ total_credit lines
+
+abbrev pub Valid : List Line → Type 0
+Valid lines = (2 ≤ length lines) × (all_ok lines ≡ true) × Balanced lines
+
+abbrev pub Fits : List Line → Type 0
+Fits lines = (total_debit lines < 2 ^ 64) × (total_credit lines < 2 ^ 64)
+
+abbrev pub FirstBadLine : List Line → ℕ → Type 0
+FirstBadLine lines i =
+    (all_ok (take i lines) ≡ true) × ((l : Line) × (get_elem? lines i ≡ Some l) × (line_ok l ≡ false))
+
+pub total_debit-append : (xs ys : List Line) → total_debit (xs ++ ys) ≡ total_debit xs + total_debit ys
+total_debit-append [] _ = omega
+total_debit-append (x ∷ xs) ys = omega (total_debit-append xs ys)
+
+pub total_credit-append : (xs ys : List Line) → total_credit (xs ++ ys) ≡ total_credit xs + total_credit ys
+total_credit-append [] _ = omega
+total_credit-append (x ∷ xs) ys = omega (total_credit-append xs ys)
+
+pub all_ok-append : (xs ys : List Line) → all_ok (xs ++ ys) ≡ (all_ok xs && all_ok ys)
+all_ok-append [] _ = grind_qf
+all_ok-append (x ∷ xs) ys = grind_qf (all_ok-append xs ys)
+
+pub total_debit-prefix : (xs ys : List Line) → total_debit xs ≤ total_debit (xs ++ ys)
+total_debit-prefix xs ys = omega (total_debit-append xs ys)
+
+pub total_credit-prefix : (xs ys : List Line) → total_credit xs ≤ total_credit (xs ++ ys)
+total_credit-prefix xs ys = omega (total_credit-append xs ys)
+
+-- 範例：兩筆分錄、借 1,000 元貸 1,000 元（以分計）的傳票是合法的。
+example_ok : Valid (record { account = 1101; debit = 100000; credit = 0 }
+                    ∷ record { account = 4101; debit = 0; credit = 100000 } ∷ [])
+example_ok = (omega, refl, refl)
+
+-- 反例一：借 1,000、貸 999，不平衡，不是合法傳票。
+example_unbalanced : Valid (record { account = 1101; debit = 100000; credit = 0 }
+                            ∷ record { account = 4101; debit = 0; credit = 99900 } ∷ []) → ⊥
+example_unbalanced v = absurd (omega only (v.2))
+
+-- 反例二：同一筆分錄借貸兩邊都有金額，即使總額平衡也不合法。
+example_both_sides : Valid (record { account = 1101; debit = 500; credit = 500 }
+                            ∷ record { account = 4101; debit = 0; credit = 0 } ∷ []) → ⊥
+example_both_sides v = absurd (grind_qf only (v.1))
